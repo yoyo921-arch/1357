@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>打字速度訓練器</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            touch-action: manipulation;
+        }
+        /* 等寬數字防止跳動 */
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+        /* 當前字元閃爍底線游標 */
+        @keyframes caretBlink {
+            0%, 100% { border-bottom-color: #38bdf8; }
+            50% { border-bottom-color: transparent; }
+        }
+        .char-current {
+            border-bottom: 3px solid #38bdf8;
+            animation: caretBlink 0.9s infinite;
+            background-color: rgba(56, 189, 248, 0.12);
+            border-radius: 2px;
+        }
+        .char-correct {
+            color: #34d399;
+        }
+        .char-wrong {
+            color: #fb7185;
+            background-color: rgba(244, 63, 94, 0.22);
+            border-radius: 2px;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex items-center justify-center p-4">
+
+    <!-- 背景氛圍光暈 -->
+    <div class="pointer-events-none fixed -top-24 left-1/4 w-96 h-64 bg-sky-600/15 blur-[120px] rounded-full -z-10"></div>
+    <div class="pointer-events-none fixed -bottom-24 right-1/4 w-96 h-64 bg-indigo-600/15 blur-[120px] rounded-full -z-10"></div>
+
+    <div class="w-full max-w-3xl bg-slate-900/90 backdrop-blur-xl rounded-3xl shadow-2xl border border-slate-700/70 p-5 sm:p-8 flex flex-col">
+        <!-- 頂部標題與模式設定 -->
+        <div class="flex flex-wrap justify-between items-center gap-3 mb-6">
+            <div>
+                <h1 class="text-2xl sm:text-3xl font-black tracking-tight bg-gradient-to-r from-sky-400 via-indigo-400 to-emerald-400 bg-clip-text text-transparent">
+                    ⌨️ 打字速度訓練器
+                </h1>
+                <p class="text-xs text-slate-400 mt-1">點擊下方文字區並開始輸入，自動開始計時！</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <!-- 題庫切換 -->
+                <div class="inline-flex bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs">
+                    <button data-mode="en" class="mode-btn px-3 py-1.5 rounded-lg font-medium bg-indigo-600 text-white transition cursor-pointer">英文</button>
+                    <button data-mode="code" class="mode-btn px-3 py-1.5 rounded-lg font-medium text-slate-400 hover:text-white transition cursor-pointer">程式碼</button>
+                    <button data-mode="zh" class="mode-btn px-3 py-1.5 rounded-lg font-medium text-slate-400 hover:text-white transition cursor-pointer">中文</button>
+                </div>
+                <!-- 時間切換 -->
+                <div class="inline-flex bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs font-mono">
+                    <button data-time="30" class="time-btn px-2.5 py-1.5 rounded-lg font-bold text-slate-400 hover:text-white transition cursor-pointer">30s</button>
+                    <button data-time="60" class="time-btn px-2.5 py-1.5 rounded-lg font-bold bg-sky-600 text-white transition cursor-pointer">60s</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 即時數據儀表板 -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
+            <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3.5 text-center">
+                <div class="text-[11px] text-slate-400 uppercase tracking-wider">剩餘時間</div>
+                <div id="timeDisplay" class="text-2xl sm:text-3xl font-mono font-black tabular-nums text-amber-400 mt-0.5">60s</div>
+            </div>
+            <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3.5 text-center">
+                <div class="text-[11px] text-slate-400 uppercase tracking-wider">WPM (字/分)</div>
+                <div id="wpmDisplay" class="text-2xl sm:text-3xl font-mono font-black tabular-nums text-sky-400 mt-0.5">0</div>
+            </div>
+            <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3.5 text-center">
+                <div class="text-[11px] text-slate-400 uppercase tracking-wider">正確率</div>
+                <div id="accuracyDisplay" class="text-2xl sm:text-3xl font-mono font-black tabular-nums text-emerald-400 mt-0.5">100%</div>
+            </div>
+            <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3.5 text-center">
+                <div class="text-[11px] text-slate-400 uppercase tracking-wider">最佳紀錄</div>
+                <div id="bestWpmDisplay" class="text-2xl sm:text-3xl font-mono font-black tabular-nums text-indigo-400 mt-0.5">0</div>
+            </div>
+        </div>
+
+        <!-- 進度條 -->
+        <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden mb-5">
+            <div id="progressBar" class="h-full bg-gradient-to-r from-sky-500 via-indigo-500 to-emerald-400 transition-all duration-200" style="width: 0%;"></div>
+        </div>
+
+        <!-- 文字顯示區（點擊自動聚焦到隱藏輸入框） -->
+        <div id="textBox" class="relative bg-slate-950 border-2 border-slate-800 focus-within:border-sky-500/70 rounded-2xl p-5 sm:p-6 mb-4 min-h-[150px] text-lg sm:text-xl font-mono leading-relaxed tracking-wide select-none cursor-text transition">
+            <div id="promptText" class="break-words text-slate-400"></div>
+        </div>
+
+        <!-- 實際輸入框（支援中英文輸入法 IME） -->
+        <div class="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+            <input
+                id="typingInput"
+                type="text"
+                autocomplete="off"
+                autocapitalize="off"
+                autocorrect="off"
+                spellcheck="false"
+                placeholder="在此處開始打字以啟動計時..."
+                class="flex-1 bg-slate-950 border border-slate-700 rounded-2xl px-4 py-3 text-base font-mono text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500 transition"
+            >
+            <div class="flex gap-2 shrink-0">
+                <button id="restartBtn" class="flex-1 sm:flex-none bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-semibold px-5 py-3 rounded-2xl text-sm transition shadow-lg cursor-pointer">
+                    🔄 換題 / 重來
+                </button>
+            </div>
+        </div>
+
+        <!-- 結算結果面板（完成或時間到顯示） -->
+        <div id="resultPanel" class="hidden mt-5 bg-emerald-500/10 border border-emerald-500/40 rounded-2xl p-5 text-center">
+            <h2 class="text-lg font-bold text-emerald-300 mb-2">🎉 練習完成！成績結算</h2>
+            <p id="resultSummary" class="text-sm text-slate-200 font-mono mb-3"></p>
+            <button id="resultRetryBtn" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-6 py-2.5 rounded-xl text-sm transition cursor-pointer">
+                再挑戰一次
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // 題庫資料
+        const TEXT_BANK = {
+            en: [
+                'Practice makes perfect when learning how to type faster and more accurately every single day.',
+                'The quick brown fox jumps over the lazy dog while keeping a steady rhythm on the keyboard.',
+                'Consistent focus and calm breathing help you build muscle memory and reduce typing errors.',
+                'Technology moves forward rapidly, and clear communication remains one of the most valuable skills.'
+            ],
+            code: [
+                'const sum = (a, b) => a + b; console.log(sum(12, 30));',
+                'function greet(name) { return `Hello, ${name}! Welcome back.`; }',
+                'const items = [1, 2, 3, 4].filter(n => n % 2 === 0).map(n => n * 10);',
+                'if (score >= 100) { levelUp(); } else { retryCurrentStage(); }'
+            ],
+            zh: [
+                '千里之行，始於足下。每天進步一點點，長期下來就能看見驚人的成長。',
+                '專注當下是最有效率的力量，把複雜的任務拆解成小步驟，逐一完成它。',
+                '良好的打字習慣不僅能提升工作效率，也能讓思考的流動更加順暢自然。',
+                '成功不是終點，失敗也並非末日，真正重要的是繼續前進的勇氣與耐心。'
+            ]
+        };
+
+        // 取得 DOM 元素
+        const promptTextEl = document.getElementById('promptText');
+        const typingInput = document.getElementById('typingInput');
+        const textBox = document.getElementById('textBox');
+        const timeDisplay = document.getElementById('timeDisplay');
+        const wpmDisplay = document.getElementById('wpmDisplay');
+        const accuracyDisplay = document.getElementById('accuracyDisplay');
+        const bestWpmDisplay = document.getElementById('bestWpmDisplay');
+        const progressBar = document.getElementById('progressBar');
+        const restartBtn = document.getElementById('restartBtn');
+        const resultPanel = document.getElementById('resultPanel');
+        const resultSummary = document.getElementById('resultSummary');
+        const resultRetryBtn = document.getElementById('resultRetryBtn');
+        const modeBtns = document.querySelectorAll('.mode-btn');
+        const timeBtns = document.querySelectorAll('.time-btn');
+
+        // 狀態變數
+        let currentMode = 'en';
+        let selectedDuration = 60;
+        let timeLeft = 60;
+        let targetText = '';
+        let timerInterval = null;
+        let isStarted = false;
+        let isFinished = false;
+        let totalTypedChars = 0;
+        let correctChars = 0;
+        let startTime = 0;
+
+        // 讀取最佳紀錄
+        function getBestKey() {
+            return `typingBestWpm_${currentMode}_${selectedDuration}`;
+        }
+
+        function updateBestDisplay() {
+            const best = parseInt(localStorage.getItem(getBestKey()) || '0', 10);
+            bestWpmDisplay.textContent = best;
+        }
+
+        // 隨機選取一篇文章並渲染逐字 span
+        function loadNewPrompt() {
+            const list = TEXT_BANK[currentMode];
+            let next = list[Math.floor(Math.random() * list.length)];
+            // 盡量避免連續重複
+            if (list.length > 1 && next === targetText) {
+                next = list[(list.indexOf(next) + 1) % list.length];
+            }
+            targetText = next;
+
+            promptTextEl.innerHTML = '';
+            targetText.split('').forEach((ch, idx) => {
+                const span = document.createElement('span');
+                span.textContent = ch;
+                if (idx === 0) span.className = 'char-current';
+                promptTextEl.appendChild(span);
+            });
+        }
+
+        // 重置測試
+        function resetTest() {
+            clearInterval(timerInterval);
+            isStarted = false;
+            isFinished = false;
+            timeLeft = selectedDuration;
+            totalTypedChars = 0;
+            correctChars = 0;
+            startTime = 0;
+
+            typingInput.value = '';
+            typingInput.disabled = false;
+            timeDisplay.textContent = `${timeLeft}s`;
+            wpmDisplay.textContent = '0';
+            accuracyDisplay.textContent = '100%';
+            progressBar.style.width = '0%';
+            resultPanel.classList.add('hidden');
+
+            updateBestDisplay();
+            loadNewPrompt();
+            typingInput.focus();
+        }
+
+        // 啟動倒數計時器
+        function startTimer() {
+            if (isStarted) return;
+            isStarted = true;
+            startTime = Date.now();
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                timeDisplay.textContent = `${timeLeft}s`;
+                updateMetrics();
+                if (timeLeft <= 0) {
+                    finishTest();
+                }
+            }, 1000);
+        }
+
+        // 計算並更新 WPM 與正確率
+        function updateMetrics() {
+            const elapsedMinutes = Math.max((Date.now() - startTime) / 60000, 1 / 60);
+            // 標準 WPM 以每 5 個正確字元計為 1 個字（中文則依字數估算）
+            const divisor = currentMode === 'zh' ? 1 : 5;
+            const wpm = isStarted ? Math.round((correctChars / divisor) / elapsedMinutes) : 0;
+            const accuracy = totalTypedChars > 0 ? Math.round((correctChars / totalTypedChars) * 100) : 100;
+
+            wpmDisplay.textContent = wpm;
+            accuracyDisplay.textContent = `${accuracy}%`;
+            return { wpm, accuracy };
+        }
+
+        // 結束測試並結算
+        function finishTest() {
+            if (isFinished) return;
+            isFinished = true;
+            clearInterval(timerInterval);
+            typingInput.disabled = true;
+
+            const { wpm, accuracy } = updateMetrics();
+            const bestKey = getBestKey();
+            const prevBest = parseInt(localStorage.getItem(bestKey) || '0', 10);
+            let recordMsg = '';
+            if (wpm > prevBest) {
+                localStorage.setItem(bestKey, String(wpm));
+                bestWpmDisplay.textContent = wpm;
+                recordMsg = ' 🏆 突破新紀錄！';
+            }
+
+            resultSummary.textContent = `速度：${wpm} WPM ｜ 正確率：${accuracy}% ｜ 正確字數：${correctChars} / ${targetText.length}${recordMsg}`;
+            resultPanel.classList.remove('hidden');
+        }
+
+        // 監聽輸入事件
+        typingInput.addEventListener('input', () => {
+            if (isFinished) return;
+            const typed = typingInput.value;
+            if (!isStarted && typed.length > 0) {
+                startTimer();
+            }
+
+            const spans = promptTextEl.querySelectorAll('span');
+            let currentCorrect = 0;
+
+            spans.forEach((span, idx) => {
+                const char = typed[idx];
+                span.className = '';
+                if (char === undefined) {
+                    if (idx === typed.length) {
+                        span.className = 'char-current';
+                    }
+                } else if (char === targetText[idx]) {
+                    span.className = 'char-correct';
+                    currentCorrect++;
+                } else {
+                    span.className = 'char-wrong';
+                }
+            });
+
+            totalTypedChars = typed.length;
+            correctChars = currentCorrect;
+
+            const pct = Math.min(100, (typed.length / targetText.length) * 100);
+            progressBar.style.width = `${pct}%`;
+
+            updateMetrics();
+
+            // 若已完整輸入整篇文章則自動結算
+            if (typed.length >= targetText.length) {
+                finishTest();
+            }
+        });
+
+        // 點擊文字區自動聚焦到輸入框
+        textBox.addEventListener('click', () => {
+            if (!isFinished) typingInput.focus();
+        });
+
+        // 切換模式按鈕
+        modeBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                currentMode = btn.dataset.mode;
+                modeBtns.forEach(b => {
+                    b.className = 'mode-btn px-3 py-1.5 rounded-lg font-medium text-slate-400 hover:text-white transition cursor-pointer';
+                });
+                btn.className = 'mode-btn px-3 py-1.5 rounded-lg font-medium bg-indigo-600 text-white transition cursor-pointer';
+                resetTest();
+            });
+        });
+
+        // 切換時間按鈕
+        timeBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                selectedDuration = parseInt(btn.dataset.time, 10);
+                timeBtns.forEach(b => {
+                    b.className = 'time-btn px-2.5 py-1.5 rounded-lg font-bold text-slate-400 hover:text-white transition cursor-pointer';
+                });
+                btn.className = 'time-btn px-2.5 py-1.5 rounded-lg font-bold bg-sky-600 text-white transition cursor-pointer';
+                resetTest();
+            });
+        });
+
+        restartBtn.addEventListener('click', resetTest);
+        resultRetryBtn.addEventListener('click', resetTest);
+
+        // 初始化
+        resetTest();
+    </script>
+</body>
+</html>
